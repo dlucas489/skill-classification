@@ -31,6 +31,20 @@ def make_split(issues):
         test[TEXT_COLUMNS].assign(split="test"),
     ])
     assigned = issues.merge(group_splits, on=TEXT_COLUMNS, how="left", validate="many_to_one")
+
+    # Expanding the v2 groups leaves test one over target and validation one under.
+    # Draw a singleton from the repository whose holdout counts differ the most.
+    counts = pd.crosstab(assigned["Repo Name"], assigned["split"])
+    surplus = counts["test"] - counts["validation"]
+    if surplus.sum() == 2:
+        unique_text = ~assigned.duplicated(TEXT_COLUMNS, keep=False)
+        candidates = assigned.loc[assigned["split"].eq("test") & unique_text]
+        gaps = candidates["Repo Name"].map(surplus)
+        eligible = candidates.loc[gaps.eq(gaps.max()) & gaps.gt(0)]
+        if not eligible.empty:
+            chosen = eligible.sample(n=1, random_state=42)
+            assigned.loc[chosen.index, "split"] = "validation"
+
     return assigned[[*ID_COLUMNS, "split"]]
 
 

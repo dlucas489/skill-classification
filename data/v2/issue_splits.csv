@@ -1043,7 +1043,7 @@ deeplearning4j,994,train
 deeplearning4j,995,train
 deeplearning4j,997,validation
 deeplearning4j,1000,validation
-eclipse-collections,1,test
+eclipse-collections,1,validation
 eclipse-collections,6,train
 eclipse-collections,8,train
 eclipse-collections,16,validation
