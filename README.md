@@ -1,3 +1,51 @@
+# CS440 final project · Predicting skills from software issues
+
+The goal is to improve micro-F1 over a split-first SkillScope random forest while matching or improving its micro-precision and micro-recall. Each issue can require multiple skills. The model gets the issue title and description. A positive count in a skill column supplies a training label.
+
+[Class project repository](https://github.com/dlucas489/skill-classification) · [Organizer baseline](https://github.com/nlbse2027/skill-classification) · [Competition dataset](https://huggingface.co/datasets/NLBSE/SkillCompetition)
+
+## Run the first experiment
+
+From the root of a checkout containing `experiments/`, use Python 3.11 with the baseline's pinned dependencies. If your local checkout already has a working Python environment with these packages, activate it and skip the install.
+
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r competition_baseline/requirements.txt
+```
+
+Download the pinned v2 release into its own directory. The older local archive has a different set of issues.
+
+```sh
+mkdir -p data/v2
+curl -fL https://huggingface.co/datasets/NLBSE/SkillCompetition/resolve/0c520b8b6d5482f326e02982d66e986938e01a94/skillscope_data_v2.zip -o data/v2/skillscope_data_v2.zip
+unzip -n data/v2/skillscope_data_v2.zip -d data/v2
+python experiments/threshold_demo.py data/v2/skillscope_data_v2.db
+```
+
+The demo fits a logistic regression on 1,842 issues, checks 614 validation issues, and reserves 614 for later testing. It compares two cutoffs for the same skill, `Logging`. Each correct flag is an issue correctly predicted to need that skill. Precision is the fraction of flags that are correct. Recall is the fraction of actual Logging issues flagged. The final project will evaluate all 217 skill columns together.
+
+## From the demo to the final comparison
+
+1. Fix a common set of train, validation, and test issue IDs. The demo orders by repository and PR number, uses seed 42, and keeps repository proportions similar across splits. This 60/20/20 split is a course-project choice. Save the IDs for reuse and use an organizer-supplied assignment if one is provided.
+2. Establish the comparison score with a split-first version of the organizer random forest. Fit TF-IDF and run MLSMOTE within training data only. Apply the fitted vocabulary to real validation and test issues. Use the same issue population and skill columns for every model. If oversampling is reduced or omitted for runtime, identify that version explicitly in the results.
+3. Train a text classifier for each skill. First score it on validation with a common threshold. Compare it with a predictor that guesses skills from their training-set frequencies alone. To test whether training frequency helps, group skills by their training prevalence and tune a validation cutoff for each group. Compare this with a shared cutoff and with per-skill cutoffs. A group cutoff also gives rare skills a fallback when validation has too few positives.
+4. Choose thresholds on validation to improve micro-F1 while meeting the baseline's micro-precision and micro-recall. Freeze the choices, then evaluate both models on the same real test issues. Report all three metrics even if the goal is only partially met.
+
+## Earlier experiments
+
+The original local scripts are under `experiments/`. They open `skillscope_data.db` in the process's current directory. To run them against v2, create an alias once inside the v2 data folder.
+
+```sh
+(cd data/v2 && ln -s skillscope_data_v2.db skillscope_data.db)
+(cd data/v2 && python ../../experiments/eda.py)
+```
+
+- `eda.py` summarizes the label distribution. On v2 it reports 3,070 issues, 14.5 labels per issue on average, and 75 labels with no positives.
+- `trivial.py` tries global and repository-specific frequency baselines. Its original two-way split evaluates several thresholds on the holdout. Use a validation split for threshold selection in the final experiment.
+- `honest.py` fits TF-IDF on training text and compares random forest with logistic regression. It skips MLSMOTE and chooses its active label columns using the whole dataset. It is an exploratory comparison.
+- `competition_baseline/main.py` holds the organizers' reference implementation. The organizer notes below describe their release and historical protocol.
+
 # Tool Competition - Skill Classification
 
 ## Competition Overview
