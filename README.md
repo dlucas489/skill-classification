@@ -41,6 +41,23 @@ The command reads the saved training IDs, cleans their text with the organizer's
 
 The local bundle contains the fitted `vectorizer`, `X_train`, `y_train`, and the real issue IDs in row order. The columns of `y_train` follow `label_names`. The bundle also records all 217 source label names and the split CSV's SHA-256 digest. Rerunning the command recreates the bundle.
 
+## Train and validate the baseline forest
+
+From the repository root, fit the 100-tree SkillScope random forest on the augmented training bundle. Seed 42 and the organizer's scikit-learn defaults determine the trees. The optional `--jobs` setting controls how many trees fit concurrently.
+
+```sh
+python -m experiments.fit_baseline data/v2/baseline_training.joblib data/v2/baseline_forest.joblib --jobs 4
+python -m experiments.validate_baseline data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2/baseline_forest.joblib
+```
+
+The fitted forest stays in the local worktree. The scorer verifies the split digest, transforms real validation text with the fitted vectorizer, and aligns predictions to all 217 skill columns. Each skill absent from training receives a negative prediction.
+
+| Validation issues | Micro-precision | Micro-recall | Micro-F1 |
+|---:|---:|---:|---:|
+| 614 | 0.765529 | 0.189990 | 0.304427 |
+
+Micro-averaging pools issue–skill decisions before calculating the metrics. The forest flagged 2,286 assignments and got 1,750 right. The validation issues contained 9,211 actual assignments, so the forest missed 7,461. [Full validation results](data/v2/baseline_validation.json)
+
 ## From the demo to the final comparison
 
 1. Use the fixed issue assignments in `data/v2/issue_splits.csv` for every model in the comparison.

@@ -18,12 +18,12 @@ from competition_baseline import main as baseline
 from experiments.make_split import ID_COLUMNS
 
 
-def load_training_issues(database, splits):
+def load_partition_issues(database, splits, partition):
     keys = pd.MultiIndex.from_frame(splits[ID_COLUMNS])
     if not keys.is_unique or not splits["split"].isin(["train", "validation", "test"]).all():
         raise ValueError("The split must assign each issue ID to exactly one known partition.")
 
-    train_ids = splits.loc[splits["split"].eq("train"), ID_COLUMNS].reset_index(drop=True)
+    issue_ids = splits.loc[splits["split"].eq(partition), ID_COLUMNS].reset_index(drop=True)
     with sqlite3.connect(database.resolve().as_uri() + "?mode=ro", uri=True) as db:
         db_keys = pd.read_sql_query(
             f'SELECT "Repo Name", "PR #" FROM {baseline.COMPETITION_TABLE}', db
@@ -31,14 +31,18 @@ def load_training_issues(database, splits):
         if not keys.sort_values().equals(pd.MultiIndex.from_frame(db_keys).sort_values()):
             raise ValueError("The split and database contain different issue IDs.")
 
-        # Query text and labels for training IDs only, in their saved manifest order.
-        db.execute("CREATE TEMP TABLE train_ids (repo TEXT, pr INTEGER, PRIMARY KEY (repo, pr))")
-        db.executemany("INSERT INTO train_ids VALUES (?, ?)", train_ids.itertuples(index=False, name=None))
+        # Query text and labels for the selected partition only, in their saved manifest order.
+        db.execute("CREATE TEMP TABLE selected_ids (repo TEXT, pr INTEGER, PRIMARY KEY (repo, pr))")
+        db.executemany("INSERT INTO selected_ids VALUES (?, ?)", issue_ids.itertuples(index=False, name=None))
         return pd.read_sql_query(
-            f'SELECT d.* FROM {baseline.COMPETITION_TABLE} d JOIN train_ids t '
+            f'SELECT d.* FROM {baseline.COMPETITION_TABLE} d JOIN selected_ids t '
             'ON d."Repo Name" = t.repo AND d."PR #" = t.pr ORDER BY t.rowid',
             db,
         )
+
+
+def load_training_issues(database, splits):
+    return load_partition_issues(database, splits, "train")
 
 
 def augment_training(features, labels, seed):
