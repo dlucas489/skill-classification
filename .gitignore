@@ -4,3 +4,5 @@ __pycache__/
 *.py[cod]
 skillscope_data*.db
 skillscope_data*.zip
+/data/v2/baseline_training.joblib
+/data/v2/baseline_forest.joblib

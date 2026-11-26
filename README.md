@@ -25,9 +25,42 @@ python experiments/threshold_demo.py data/v2/skillscope_data_v2.db
 
 The demo fits a logistic regression on 1,842 issues, checks 614 validation issues, and reserves 614 for later testing. It compares two cutoffs for the same skill, `Logging`. Each correct flag is an issue correctly predicted to need that skill. Precision is the fraction of flags that are correct. Recall is the fraction of actual Logging issues flagged. The final project will evaluate all 217 skill columns together.
 
+## Prepare the baseline training data
+
+From the repository root, run this after installing the dependencies and extracting the v2 database.
+
+```sh
+python -m experiments.prepare_baseline data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2/baseline_training.joblib
+```
+
+The command reads the saved training IDs, cleans their text with the organizer's baseline, and fits TF-IDF on their titles and descriptions. MLSMOTE uses the organizer's neighbor selection, feature calculation, and label rule with seed 42. The sparse feature matrix stores the real training rows once, followed by the synthetic rows.
+
+| Real training issues | Synthetic examples | Total training rows | TF-IDF features | Skills represented in training |
+|---:|---:|---:|---:|---:|
+| 1,842 | 184,722 | 186,564 | 1,000 | 137 |
+
+The local bundle contains the fitted `vectorizer`, `X_train`, `y_train`, and the real issue IDs in row order. The columns of `y_train` follow `label_names`. The bundle also records all 217 source label names and the split CSV's SHA-256 digest. Rerunning the command recreates the bundle.
+
+## Train and validate the baseline forest
+
+From the repository root, fit the 100-tree SkillScope random forest on the augmented training bundle. Seed 42 and the organizer's scikit-learn defaults determine the trees. The optional `--jobs` setting controls how many trees fit concurrently.
+
+```sh
+python -m experiments.fit_baseline data/v2/baseline_training.joblib data/v2/baseline_forest.joblib --jobs 4
+python -m experiments.validate_baseline data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2/baseline_forest.joblib
+```
+
+The fitted forest stays in the local worktree. The scorer verifies the split digest, transforms real validation text with the fitted vectorizer, and aligns predictions to all 217 skill columns. Each skill absent from training receives a negative prediction.
+
+| Validation issues | Micro-precision | Micro-recall | Micro-F1 |
+|---:|---:|---:|---:|
+| 614 | 0.765529 | 0.189990 | 0.304427 |
+
+Micro-averaging pools issue–skill decisions before calculating the metrics. The forest flagged 2,286 assignments and got 1,750 right. The validation issues contained 9,211 actual assignments, so the forest missed 7,461. [Full validation results](data/v2/baseline_validation.json)
+
 ## From the demo to the final comparison
 
-1. Fix a common set of train, validation, and test issue IDs. The demo orders by repository and PR number, uses seed 42, and keeps repository proportions similar across splits. This 60/20/20 split is a course-project choice. Save the IDs for reuse and use an organizer-supplied assignment if one is provided.
+1. Use the fixed issue assignments in `data/v2/issue_splits.csv` for every model in the comparison.
 2. Establish the comparison score with a split-first version of the organizer random forest. Fit TF-IDF and run MLSMOTE within training data only. Apply the fitted vocabulary to real validation and test issues. Use the same issue population and skill columns for every model. If oversampling is reduced or omitted for runtime, identify that version explicitly in the results.
 3. Train a text classifier for each skill. First score it on validation with a common threshold. Compare it with a predictor that guesses skills from their training-set frequencies alone. To test whether training frequency helps, group skills by their training prevalence and tune a validation cutoff for each group. Compare this with a shared cutoff and with per-skill cutoffs. A group cutoff also gives rare skills a fallback when validation has too few positives.
 4. Choose thresholds on validation to improve micro-F1 while meeting the baseline's micro-precision and micro-recall. Freeze the choices, then evaluate both models on the same real test issues. Report all three metrics even if the goal is only partially met.

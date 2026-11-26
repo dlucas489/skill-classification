@@ -1,0 +1,17 @@
+{
+  "partition": "validation",
+  "split_sha256": "eae22117d5056c3ee93292de6bf0a853a31eb096f72bd5db87036f5036a1b721",
+  "training_rows": 186564,
+  "real_training_issues": 1842,
+  "validation_issues": 614,
+  "scored_skills": 217,
+  "represented_training_skills": 137,
+  "trees": 100,
+  "random_state": 42,
+  "true_positives": 1750,
+  "false_positives": 536,
+  "false_negatives": 7461,
+  "micro_precision": 0.7655293088363955,
+  "micro_recall": 0.18999022907393334,
+  "micro_f1": 0.30442724188918846
+}
