@@ -35,7 +35,7 @@ def score_predictions(truth, predictions, trained_skills):
     }
 
 
-def validate(model, database, split_csv):
+def load_forest_split(model, split_csv):
     split_bytes = split_csv.read_bytes()
     if sha256(split_bytes).hexdigest() != model["split_sha256"]:
         raise ValueError("The split CSV differs from the one used for training.")
@@ -43,26 +43,36 @@ def validate(model, database, split_csv):
     train_ids = splits.loc[splits["split"].eq("train"), ID_COLUMNS].reset_index(drop=True)
     if not train_ids.equals(model["real_issue_ids"].reset_index(drop=True)):
         raise ValueError("The fitted model's training IDs differ from the saved split.")
+    return splits
 
-    validation = load_partition_issues(database, splits, "validation")
-    prepared, skills = organizer.prepare_dataset(validation, label_start_column=None)
-    if len(prepared) != len(validation) or skills != model["all_label_names"]:
-        raise ValueError("Validation rows or label columns differ from the expected dataset.")
+
+def score_forest(model, prepared, skills):
+    if skills != model["all_label_names"]:
+        raise ValueError("Skill columns differ from those used by the fitted forest.")
     text = prepared["issue text"] + " " + prepared["issue description"]
     features = model["vectorizer"].transform(text)
+    predictions = model["forest"].predict(features)
+    return score_predictions(prepared[skills], predictions, model["label_names"])
+
+
+def validate(model, database, split_csv):
+    splits = load_forest_split(model, split_csv)
+    validation = load_partition_issues(database, splits, "validation")
+    prepared, skills = organizer.prepare_dataset(validation, label_start_column=None)
+    if len(prepared) != len(validation):
+        raise ValueError("Validation rows differ from the expected dataset.")
     forest = model["forest"]
-    predictions = forest.predict(features)
     return {
         "partition": "validation",
         "split_sha256": model["split_sha256"],
         "training_rows": model["training_rows"],
-        "real_training_issues": len(train_ids),
+        "real_training_issues": len(model["real_issue_ids"]),
         "validation_issues": len(prepared),
         "scored_skills": len(skills),
         "represented_training_skills": len(model["label_names"]),
         "trees": len(forest.estimators_),
         "random_state": forest.random_state,
-        **score_predictions(prepared[skills], predictions, model["label_names"]),
+        **score_forest(model, prepared, skills),
     }
 
 

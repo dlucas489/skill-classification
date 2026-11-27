@@ -1,0 +1,41 @@
+{
+  "partition": "test",
+  "evaluation": "follow-up on previously evaluated test issues",
+  "split_sha256": "eae22117d5056c3ee93292de6bf0a853a31eb096f72bd5db87036f5036a1b721",
+  "class_weight": null,
+  "precision_margin_pp": 1.0,
+  "validation_floors": {
+    "micro_precision": 0.7755293088363955,
+    "micro_recall": 0.18999022907393334
+  },
+  "real_training_issues": 1842,
+  "scored_skills": 217,
+  "common_min_training_frequency": 0.5,
+  "common_skills": [
+    "Data Structure",
+    "Software Development and IT Operations",
+    "Error Handling",
+    "Language",
+    "Language-Standard Libraries"
+  ],
+  "cutoff_selection_sha256": "f90e7222c3239f0b5e90692b69d66469d5fb4c36eb660b24b762aab55874dacc",
+  "test_issues": 614,
+  "common_cutoff": 0.6,
+  "other_cutoff": 0.5,
+  "forest": {
+    "true_positives": 1671,
+    "false_positives": 366,
+    "false_negatives": 7272,
+    "micro_precision": 0.8203240058910162,
+    "micro_recall": 0.186850050318685,
+    "micro_f1": 0.3043715846994536
+  },
+  "unweighted_lr": {
+    "true_positives": 2743,
+    "false_positives": 862,
+    "false_negatives": 6200,
+    "micro_precision": 0.7608876560332871,
+    "micro_recall": 0.30672033993067205,
+    "micro_f1": 0.43720114759324197
+  }
+}

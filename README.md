@@ -58,6 +58,116 @@ The fitted forest stays in the local worktree. The scorer verifies the split dig
 
 Micro-averaging pools issue–skill decisions before calculating the metrics. The forest flagged 2,286 assignments and got 1,750 right. The validation issues contained 9,211 actual assignments, so the forest missed 7,461. [Full validation results](data/v2/baseline_validation.json)
 
+## Train and validate the text classifier
+
+From the repository root, train one class-balanced logistic regression per represented skill on the 1,842 real training issues. The command uses the same split, text cleaning, and 1,000-feature training-only TF-IDF as the forest. It requires only the v2 database and split CSV.
+
+```sh
+python -m experiments.text_classifier data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2
+```
+
+| Model on the 614 validation issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Baseline forest | 0.765529 | 0.189990 | 0.304427 |
+| Logistic regression, fixed cutoff 0.50 | 0.440817 | 0.567257 | 0.496107 |
+| Logistic regression, cutoffs 0.50 (common) / 0.85 (other) | 0.767340 | 0.210183 | 0.329981 |
+
+At the fixed cutoff of 0.50, the text classifier flagged 11,853 issue–skill pairs, of which 5,225 were correct. Recall and F1 improved over the forest, while precision fell below the project target. [Fixed-cutoff validation metrics](data/v2/text_validation.json)
+
+The scores CSV has one row per validation issue, keyed by `Repo Name` and `PR #`. Each of the 217 skill columns holds a score before thresholding. The 80 skills absent from training receive a score of zero. A score at or above its assigned cutoff counts as a positive prediction. [Validation scores](data/v2/text_validation_scores.csv)
+
+### Reproduce the two-cutoff search
+
+Run the search on the saved scores from the repository root. The command prints the winning cutoffs, counts, and validation metrics.
+
+```sh
+python -m experiments.tune_cutoffs data/v2/skillscope_data_v2.db data/v2
+```
+
+Five skills occur in at least half of the 1,842 real training issues. They share one cutoff, and the other 212 skills share a second. Each cutoff ranges from 0.05 through 0.95 in steps of 0.05. Of the 361 pairs, three matched or exceeded both the forest's unrounded micro-precision and micro-recall. The pair with the highest qualifying validation micro-F1 used 0.50 for the five common skills and 0.85 for the others. It correctly flagged 1,936 assignments, with 587 false positives and 7,275 misses. All three metrics in the table use the same validation issues that selected the cutoffs. [Two-cutoff search result](data/v2/two_cutoff_validation.json)
+
+## Held-out test results
+
+The text classifier improved micro-F1 by 3.32 percentage points and micro-recall by 2.90 points on the 614 held-out issues. Micro-precision fell by 4.55 points, so the classifier missed the project's precision target.
+
+| Model on the 614 test issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Baseline forest | 0.820324 | 0.186850 | 0.304372 |
+| Logistic regression, frozen cutoffs 0.50 (common) / 0.85 (other) | 0.774789 | 0.215811 | 0.337590 |
+
+The forest found 1,671 of the 8,943 true issue–skill assignments and made 366 false positives. The text classifier found 1,930 and made 561 false positives. Both models were scored on all 217 skills. [Test metrics and counts](data/v2/test_results.json)
+
+To reproduce the comparison, use the fitted forest from the baseline training step. The command refits logistic regression on the original 1,842 real training issues and applies the cutoffs selected on validation. It uses 0.50 for the five skills present in at least half of training issues and 0.85 for the rest.
+
+```sh
+python -m experiments.evaluate_test data/v2/skillscope_data_v2.db data/v2 data/v2/baseline_forest.joblib
+```
+
+## Grouped nested cross-validation on development issues
+
+| Model on 2,456 outer-fold issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Baseline forest | 0.790733 | 0.207843 | 0.329166 |
+| Balanced logistic regression, two group cutoffs | 0.767704 | 0.197440 | 0.314099 |
+| Unweighted logistic regression, two group cutoffs | 0.782889 | 0.270631 | 0.402221 |
+| Unweighted logistic regression, two group cutoffs with a 1-point precision margin | 0.797553 | 0.248132 | 0.378505 |
+| Balanced logistic regression, per-skill cutoffs with group fallback | 0.747754 | 0.258169 | 0.383821 |
+
+Metrics pool all outer-fold predictions across 217 skills. For balanced logistic regression, per-skill cutoffs improved recall and F1 over the forest in every outer fold, while precision fell in every fold. They found 1,785 more true assignments and produced 1,138 more false positives overall. The balanced two-cutoff search met both forest targets on inner predictions in fold 1 and used the minimum-shortfall rule in folds 2 and 3. The per-skill search met both targets on inner predictions in all three folds. [Pooled and fold-level results](data/v2/nested_cv.json)
+
+This follow-up uses all 2,456 train and validation issues. The 614 issues from the original test comparison are excluded. Three outer folds reserve each development issue for evaluation once. We group identical cleaned title-plus-description text across repositories, stratify the text groups by repository with seed 42, and keep every group in one fold. The saved assignments identify each issue by repository and PR number. [Fold assignments](data/v2/nested_folds.csv)
+
+For each outer fold, the other two folds take turns serving as the inner training and validation sets. TF-IDF, MLSMOTE, and the 100-tree forest are fitted within each training partition. The class-balanced logistic regressions use only its real issues. Each model fitted on a single fold supplies inner predictions for the other two folds in their respective evaluations. After inner selection, models fitted on both training folds supply predictions for the held-out outer fold.
+
+The two-cutoff search uses the original 0.05–0.95 grid in steps of 0.05. Skills present in at least half of the applicable training partition share the common cutoff. The search maximizes pooled inner micro-F1 among pairs matching or exceeding the inner forest's precision and recall. If none qualify, it minimizes the larger precision or recall shortfall in percentage points, then maximizes F1. Exact ties retain the first pair in ascending grid order.
+
+The per-skill search starts from that pair. A skill needs at least 25 positive and 25 negative examples among the pooled inner validation predictions to receive an individual cutoff. Other skills keep their group cutoff. In alphabetical skill order, the search tries the same grid for one skill at a time, using the same pooled objective. It keeps the current cutoff on ties and stops after a pass without improvement or three passes.
+
+Run both commands from the repository root with the extracted v2 database and the pinned Python environment. The first builds a local cache of fold predictions. The second reproduces the fold assignments, selected cutoffs, and pooled outer-fold metrics.
+
+```sh
+python -m experiments.nested_predictions data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2/nested_predictions.npz --jobs 6
+python -m experiments.nested_cv data/v2/nested_predictions.npz data/v2
+```
+
+### Compare logistic-regression class weights
+
+Removing class balancing improved all three pooled metrics over balanced logistic regression with two cutoffs. Compared with the forest, unweighted logistic regression gained 7.31 percentage points in micro-F1 and 6.28 points in micro-recall, while micro-precision fell by 0.78 points.
+
+The comparison changes only `class_weight` to `None` and retunes the two cutoffs in each fold using the same grid and inner forest targets. The selected pairs (common / other) were 0.65 / 0.50, 0.70 / 0.50, and 0.65 / 0.55 in folds 1–3. All three met both targets on inner predictions. This command uses the committed development-fold assignments and reference metrics. [Class-weight comparison and fold metrics](data/v2/class_weight_comparison.json)
+
+```sh
+python -m experiments.compare_class_weights data/v2/skillscope_data_v2.db data/v2
+```
+
+### Require a one-point inner precision margin
+
+On the same 2,456 development issues, adding a one-percentage-point margin put pooled outer-fold precision 0.68 points above the forest, recall 4.03 points above, and F1 4.93 points above. With the margin, LR made 428 fewer false positives and recovered 798 fewer true assignments than the original unweighted LR rule. The test issues were excluded from this follow-up.
+
+For each outer fold, the search maximizes inner micro-F1 among cutoff pairs with precision at least 0.01 above that fold's inner forest precision and recall at least equal to its inner forest recall. All three folds had qualifying pairs. The selected cutoffs (common / other) were 0.70 / 0.50, 0.65 / 0.60, and 0.70 / 0.55 in folds 1–3. [Inner floors and fold-level results](data/v2/precision_margin_cv.json)
+
+```sh
+python -m experiments.compare_class_weights data/v2/skillscope_data_v2.db data/v2 --precision-margin-pp 1
+```
+
+### Follow-up on the original 614 test issues
+
+Unweighted LR was fitted on the original 1,842 training issues. On the 614 validation issues, the one-point rule required at least 77.55% micro-precision and 19.00% micro-recall (compared at full precision). Of 361 cutoff pairs, 34 qualified. The highest qualifying validation micro-F1 was 43.34%, with 77.63% precision and 30.06% recall. Before test scoring, commit `a525069` froze the cutoffs at 0.60 for the five common skills and 0.50 for the other 212. [Validation selection](data/v2/margin_validation.json)
+
+| Model on the same 614 test issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Corrected forest | 0.820324 | 0.186850 | 0.304372 |
+| Unweighted LR, frozen cutoffs 0.60 / 0.50 | 0.760888 | 0.306720 | 0.437201 |
+
+The frozen LR gained 13.28 percentage points of micro-F1 and 11.99 points of micro-recall over the forest. Precision fell by 5.94 points. LR found 2,743 of the 8,943 true assignments with 862 false positives. The forest found 1,671 with 366 false positives. The earlier balanced LR test comparison was known during development of this follow-up, so these results measure performance on a previously examined test set. [Follow-up test metrics and counts](data/v2/margin_test.json)
+
+The validation command reproduces the committed selection. The test command uses that saved selection, refits the same unweighted LR on training issues only, and compares its predictions with the recorded forest metrics for the same split.
+
+```sh
+python -m experiments.evaluate_margin validation data/v2/skillscope_data_v2.db data/v2
+python -m experiments.evaluate_margin test data/v2/skillscope_data_v2.db data/v2
+```
+
 ## From the demo to the final comparison
 
 1. Use the fixed issue assignments in `data/v2/issue_splits.csv` for every model in the comparison.
