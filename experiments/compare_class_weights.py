@@ -16,7 +16,7 @@ from experiments.text_classifier import fit_and_score_text
 from experiments.validate_baseline import score_predictions
 
 
-def unweighted_fold(training, held_out, skills, inner_blocks, forest):
+def unweighted_fold(training, held_out, skills, inner_blocks, forest, *, require_floors=False):
     truth = training[skills]
     inner_scores = np.full(truth.shape, np.nan)
     for block in np.unique(inner_blocks):
@@ -27,11 +27,16 @@ def unweighted_fold(training, held_out, skills, inner_blocks, forest):
     pair, inner_flags, cutoffs = select_group_rule(
         inner_scores, truth.to_numpy(dtype=bool), inner_blocks, forest
     )
+    inner = score_predictions(truth, inner_flags, skills)
+    if require_floors and any(inner[key] < forest[key] for key in ("micro_precision", "micro_recall")):
+        raise ValueError(f"No cutoff pair meets both inner floors: {forest}")
     scores, _ = fit_and_score_text(training, held_out, skills, class_weight=None)
-    return pair, score_predictions(truth, inner_flags, skills), scores.ge(cutoffs, axis="columns")
+    return pair, inner, scores.ge(cutoffs, axis="columns")
 
 
-def compare(database, data_dir):
+def compare(database, data_dir, *, precision_margin_pp=None):
+    if precision_margin_pp is not None and not 0 <= precision_margin_pp <= 100:
+        raise ValueError("Precision margin must be between 0 and 100 percentage points.")
     split_bytes = (data_dir / "issue_splits.csv").read_bytes()
     reference = json.loads((data_dir / "nested_cv.json").read_text())
     if reference["split_sha256"] != sha256(split_bytes).hexdigest():
@@ -55,8 +60,14 @@ def compare(database, data_dir):
         train = fold != outer
         if train.sum() != row["training_issues"] or (~train).sum() != row["evaluation_issues"]:
             raise ValueError("Reference metrics and fold assignments have different issue counts.")
+        forest = row["inner_metrics"]["forest"]
+        floors = {
+            "micro_precision": forest["micro_precision"] + (precision_margin_pp or 0.0) / 100,
+            "micro_recall": forest["micro_recall"],
+        }
         pair, inner, flags = unweighted_fold(
-            prepared.loc[train], prepared.loc[~train], skills, fold[train], row["inner_metrics"]["forest"]
+            prepared.loc[train], prepared.loc[~train], skills, fold[train], floors,
+            require_floors=precision_margin_pp is not None,
         )
         predictions[~train] = flags.to_numpy()
         results.append({
@@ -68,8 +79,10 @@ def compare(database, data_dir):
             "inner_metrics": inner,
             "outer_metrics": score_predictions(prepared.loc[~train, skills], flags, skills),
         })
+        if precision_margin_pp is not None:
+            results[-1]["inner_floors"] = floors
 
-    return {
+    report = {
         "partitions": ["train", "validation"],
         "split_sha256": reference["split_sha256"],
         "folds_sha256": sha256(fold_bytes).hexdigest(),
@@ -84,14 +97,19 @@ def compare(database, data_dir):
         },
         "unweighted_folds": results,
     }
+    if precision_margin_pp is not None:
+        report["inner_precision_margin_pp"] = precision_margin_pp
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path)
     parser.add_argument("data_dir", type=Path, help="Directory with the split, folds and nested_cv.json")
+    parser.add_argument("--precision-margin-pp", type=float,
+                        help="Require this many percentage points above inner forest precision and keep its recall floor")
     args = parser.parse_args()
-    print(json.dumps(compare(args.database, args.data_dir), indent=2))
+    print(json.dumps(compare(args.database, args.data_dir, precision_margin_pp=args.precision_margin_pp), indent=2))
 
 
 if __name__ == "__main__":

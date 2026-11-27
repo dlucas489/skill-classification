@@ -12,6 +12,20 @@ from experiments.nested_predictions import make_folds
 
 
 class NestedCVTest(unittest.TestCase):
+    def test_strict_floors_reject_infeasible_cutoffs_before_outer_refit(self):
+        issues = pd.DataFrame({"skill": [1, 0, 1, 0, 1, 0]})
+
+        def score(train, held_out, skills, *, class_weight):
+            return pd.DataFrame(0.6, index=held_out.index, columns=skills), len(skills)
+
+        with patch.object(compare_class_weights, "fit_and_score_text", side_effect=score) as fits:
+            with self.assertRaisesRegex(ValueError, "No cutoff pair"):
+                compare_class_weights.unweighted_fold(
+                    issues.iloc[:4], issues.iloc[4:], ["skill"], np.array([1, 1, 2, 2]),
+                    {"micro_precision": 0.51, "micro_recall": 0.5}, require_floors=True,
+                )
+        self.assertEqual(fits.call_count, 2)
+
     def test_unweighted_fold_fits_only_inner_training_rows_before_refit(self):
         issues = pd.DataFrame({"skill": [1, 0, 0, 1, 1, 0]})
         calls = []

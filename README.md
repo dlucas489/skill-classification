@@ -110,6 +110,7 @@ python -m experiments.evaluate_test data/v2/skillscope_data_v2.db data/v2 data/v
 | Baseline forest | 0.790733 | 0.207843 | 0.329166 |
 | Balanced logistic regression, two group cutoffs | 0.767704 | 0.197440 | 0.314099 |
 | Unweighted logistic regression, two group cutoffs | 0.782889 | 0.270631 | 0.402221 |
+| Unweighted logistic regression, two group cutoffs with a 1-point precision margin | 0.797553 | 0.248132 | 0.378505 |
 | Balanced logistic regression, per-skill cutoffs with group fallback | 0.747754 | 0.258169 | 0.383821 |
 
 Metrics pool all outer-fold predictions across 217 skills. For balanced logistic regression, per-skill cutoffs improved recall and F1 over the forest in every outer fold, while precision fell in every fold. They found 1,785 more true assignments and produced 1,138 more false positives overall. The balanced two-cutoff search met both forest targets on inner predictions in fold 1 and used the minimum-shortfall rule in folds 2 and 3. The per-skill search met both targets on inner predictions in all three folds. [Pooled and fold-level results](data/v2/nested_cv.json)
@@ -137,6 +138,16 @@ The comparison changes only `class_weight` to `None` and retunes the two cutoffs
 
 ```sh
 python -m experiments.compare_class_weights data/v2/skillscope_data_v2.db data/v2
+```
+
+### Require a one-point inner precision margin
+
+On the same 2,456 development issues, adding a one-percentage-point margin put pooled outer-fold precision 0.68 points above the forest, recall 4.03 points above, and F1 4.93 points above. With the margin, LR made 428 fewer false positives and recovered 798 fewer true assignments than the original unweighted LR rule. The test issues were excluded from this follow-up.
+
+For each outer fold, the search maximizes inner micro-F1 among cutoff pairs with precision at least 0.01 above that fold's inner forest precision and recall at least equal to its inner forest recall. All three folds had qualifying pairs. The selected cutoffs (common / other) were 0.70 / 0.50, 0.65 / 0.60, and 0.70 / 0.55 in folds 1–3. [Inner floors and fold-level results](data/v2/precision_margin_cv.json)
+
+```sh
+python -m experiments.compare_class_weights data/v2/skillscope_data_v2.db data/v2 --precision-margin-pp 1
 ```
 
 ## From the demo to the final comparison
