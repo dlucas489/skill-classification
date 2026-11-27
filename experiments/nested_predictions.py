@@ -42,15 +42,20 @@ def fit_models(train, held_out, skills, jobs):
     return scores.to_numpy(), predictions.reindex(columns=skills, fill_value=0).to_numpy(dtype=bool)
 
 
-def generate(database, split_csv, jobs):
-    split_bytes = split_csv.read_bytes()
-    splits = pd.read_csv(BytesIO(split_bytes))
+def load_development(database, splits):
     partitions = [load_partition_issues(database, splits, part) for part in ("train", "validation")]
     issues = pd.concat(partitions, ignore_index=True)
     issues = issues.sort_values(ID_COLUMNS).reset_index(drop=True)
     prepared, skills = organizer.prepare_dataset(issues, label_start_column=None)
     if not prepared.index.equals(issues.index):
         raise ValueError("Cleaning dropped development issues.")
+    return issues, prepared, skills
+
+
+def generate(database, split_csv, jobs):
+    split_bytes = split_csv.read_bytes()
+    splits = pd.read_csv(BytesIO(split_bytes))
+    issues, prepared, skills = load_development(database, splits)
     fold = make_folds(issues, prepared)
     truth = prepared[skills].to_numpy(dtype=bool)
     outer_scores = np.full(truth.shape, np.nan)

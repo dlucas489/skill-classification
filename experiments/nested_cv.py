@@ -48,6 +48,18 @@ def tune_groups(scores, truth, common, forest):
     return best_pair
 
 
+def select_group_rule(scores, inner_truth, inner_blocks, forest):
+    # Each inner prediction uses prevalence from the block that trained its model.
+    common = np.empty_like(inner_truth)
+    for held_out in np.unique(inner_blocks):
+        rows = inner_blocks == held_out
+        common[rows] = inner_truth[~rows].mean(axis=0) >= COMMON_FREQUENCY
+    pair = tune_groups(scores, inner_truth, common, forest)
+    group_flags = scores >= np.where(common, *pair)
+    common_at_refit = inner_truth.mean(axis=0) >= COMMON_FREQUENCY
+    return pair, group_flags, np.where(common_at_refit, *pair)
+
+
 def tune_skills(scores, truth, group_flags, skills, forest):
     """Coordinate search starting at the group cutoffs, retaining them on ties."""
     support = truth.sum(axis=0)
@@ -104,17 +116,9 @@ def evaluate(cache):
             raise ValueError("Inner predictions must cover only the outer training rows.")
         inner_actual = actual.loc[train]
         forest = score_predictions(inner_actual, inner_forest[outer, train], skills)
-        inner_blocks = fold[train]
-        common = np.empty_like(inner_truth)
-        for held_out in np.unique(inner_blocks):
-            rows = inner_blocks == held_out
-            common[rows] = inner_truth[~rows].mean(axis=0) >= COMMON_FREQUENCY
-        pair = tune_groups(scores, inner_truth, common, forest)
-        group_flags = scores >= np.where(common, *pair)
+        pair, group_flags, cutoffs = select_group_rule(scores, inner_truth, fold[train], forest)
         overrides, n_eligible = tune_skills(scores, inner_truth, group_flags, skills, forest)
 
-        common_at_refit = inner_truth.mean(axis=0) >= COMMON_FREQUENCY
-        cutoffs = np.where(common_at_refit, *pair)
         outer_flags["two_cutoffs"][~train] = outer_scores[~train] >= cutoffs
         inner_skill_flags = group_flags.copy()
         for j, cutoff in overrides.items():

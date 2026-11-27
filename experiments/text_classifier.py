@@ -26,11 +26,11 @@ def prepare_partition(database, splits, partition):
     return issues[ID_COLUMNS], prepared, skills
 
 
-def fit_and_score_text(training, held_out, skills):
+def fit_and_score_text(training, held_out, skills, *, class_weight="balanced"):
     features, vectorizer = organizer.extract_text_features(training[organizer.TEXT_COLUMNS])
     targets = training[skills]
     targets = targets.loc[:, targets.any()]
-    classifier = OneVsRestClassifier(LogisticRegression(class_weight="balanced", max_iter=1000))
+    classifier = OneVsRestClassifier(LogisticRegression(class_weight=class_weight, max_iter=1000))
     classifier.fit(csr_matrix(features), targets)
 
     text = held_out["issue text"] + " " + held_out["issue description"]

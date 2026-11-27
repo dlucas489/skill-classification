@@ -108,10 +108,11 @@ python -m experiments.evaluate_test data/v2/skillscope_data_v2.db data/v2 data/v
 | Model on 2,456 outer-fold issues | Micro-precision | Micro-recall | Micro-F1 |
 |---|---:|---:|---:|
 | Baseline forest | 0.790733 | 0.207843 | 0.329166 |
-| Logistic regression, two group cutoffs | 0.767704 | 0.197440 | 0.314099 |
-| Logistic regression, per-skill cutoffs with group fallback | 0.747754 | 0.258169 | 0.383821 |
+| Balanced logistic regression, two group cutoffs | 0.767704 | 0.197440 | 0.314099 |
+| Unweighted logistic regression, two group cutoffs | 0.782889 | 0.270631 | 0.402221 |
+| Balanced logistic regression, per-skill cutoffs with group fallback | 0.747754 | 0.258169 | 0.383821 |
 
-Metrics pool all outer-fold predictions across 217 skills. Per-skill cutoffs improved recall and F1 over the forest in every outer fold, while precision fell in every fold. They found 1,785 more true assignments and produced 1,138 more false positives overall. The two-cutoff search met both forest targets on inner predictions in fold 1 and used the minimum-shortfall rule in folds 2 and 3. The per-skill search met both targets on inner predictions in all three folds. [Pooled and fold-level results](data/v2/nested_cv.json)
+Metrics pool all outer-fold predictions across 217 skills. For balanced logistic regression, per-skill cutoffs improved recall and F1 over the forest in every outer fold, while precision fell in every fold. They found 1,785 more true assignments and produced 1,138 more false positives overall. The balanced two-cutoff search met both forest targets on inner predictions in fold 1 and used the minimum-shortfall rule in folds 2 and 3. The per-skill search met both targets on inner predictions in all three folds. [Pooled and fold-level results](data/v2/nested_cv.json)
 
 This follow-up uses all 2,456 train and validation issues. The 614 issues from the original test comparison are excluded. Three outer folds reserve each development issue for evaluation once. We group identical cleaned title-plus-description text across repositories, stratify the text groups by repository with seed 42, and keep every group in one fold. The saved assignments identify each issue by repository and PR number. [Fold assignments](data/v2/nested_folds.csv)
 
@@ -126,6 +127,16 @@ Run both commands from the repository root with the extracted v2 database and th
 ```sh
 python -m experiments.nested_predictions data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2/nested_predictions.npz --jobs 6
 python -m experiments.nested_cv data/v2/nested_predictions.npz data/v2
+```
+
+### Compare logistic-regression class weights
+
+Removing class balancing improved all three pooled metrics over balanced logistic regression with two cutoffs. Compared with the forest, unweighted logistic regression gained 7.31 percentage points in micro-F1 and 6.28 points in micro-recall, while micro-precision fell by 0.78 points.
+
+The comparison changes only `class_weight` to `None` and retunes the two cutoffs in each fold using the same grid and inner forest targets. The selected pairs (common / other) were 0.65 / 0.50, 0.70 / 0.50, and 0.65 / 0.55 in folds 1–3. All three met both targets on inner predictions. This command uses the committed development-fold assignments and reference metrics. [Class-weight comparison and fold metrics](data/v2/class_weight_comparison.json)
+
+```sh
+python -m experiments.compare_class_weights data/v2/skillscope_data_v2.db data/v2
 ```
 
 ## From the demo to the final comparison

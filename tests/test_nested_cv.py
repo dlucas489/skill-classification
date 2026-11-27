@@ -7,11 +7,28 @@ import numpy as np
 import pandas as pd
 
 from experiments.nested_cv import tune_groups, tune_skills
-from experiments import nested_predictions
+from experiments import compare_class_weights, nested_predictions
 from experiments.nested_predictions import make_folds
 
 
 class NestedCVTest(unittest.TestCase):
+    def test_unweighted_fold_fits_only_inner_training_rows_before_refit(self):
+        issues = pd.DataFrame({"skill": [1, 0, 0, 1, 1, 0]})
+        calls = []
+
+        def score(train, held_out, skills, *, class_weight):
+            calls.append((train.index.tolist(), held_out.index.tolist(), class_weight))
+            return pd.DataFrame(0.6, index=held_out.index, columns=skills), len(skills)
+
+        with patch.object(compare_class_weights, "fit_and_score_text", side_effect=score):
+            compare_class_weights.unweighted_fold(
+                issues.iloc[:4], issues.iloc[4:], ["skill"], np.array([1, 2, 1, 2]),
+                {"micro_precision": 0.5, "micro_recall": 0.5},
+            )
+        self.assertEqual(calls, [
+            ([1, 3], [0, 2], None), ([0, 2], [1, 3], None), ([0, 1, 2, 3], [4, 5], None)
+        ])
+
     def test_each_cached_score_excludes_both_holdouts_used_to_select_it(self):
         issues = pd.DataFrame({
             "Repo Name": ["repo"] * 12, "PR #": range(12),

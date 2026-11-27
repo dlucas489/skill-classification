@@ -1,0 +1,109 @@
+{
+  "partitions": [
+    "train",
+    "validation"
+  ],
+  "split_sha256": "eae22117d5056c3ee93292de6bf0a853a31eb096f72bd5db87036f5036a1b721",
+  "folds_sha256": "0ac247d3d9ac7376bfcf0723e4edfc57224c251e08914223ed79b3492c7bca61",
+  "issues": 2456,
+  "scored_skills": 217,
+  "outer_folds": 3,
+  "inner_folds": 2,
+  "pooled": {
+    "forest": {
+      "true_positives": 7372,
+      "false_positives": 1951,
+      "false_negatives": 28097,
+      "micro_precision": 0.790732596803604,
+      "micro_recall": 0.20784346894471228,
+      "micro_f1": 0.3291659224861582
+    },
+    "balanced_lr_two_cutoffs": {
+      "true_positives": 7003,
+      "false_positives": 2119,
+      "false_negatives": 28466,
+      "micro_precision": 0.767704450778338,
+      "micro_recall": 0.1974400180439257,
+      "micro_f1": 0.3140992576977417
+    },
+    "unweighted_lr_two_cutoffs": {
+      "true_positives": 9599,
+      "false_positives": 2662,
+      "false_negatives": 25870,
+      "micro_precision": 0.7828888345159448,
+      "micro_recall": 0.270630691589839,
+      "micro_f1": 0.40222082547663945
+    }
+  },
+  "unweighted_folds": [
+    {
+      "outer_fold": 1,
+      "training_issues": 1632,
+      "evaluation_issues": 824,
+      "common_cutoff": 0.65,
+      "other_cutoff": 0.5,
+      "inner_metrics": {
+        "true_positives": 6021,
+        "false_positives": 1768,
+        "false_negatives": 17863,
+        "micro_precision": 0.7730132237771216,
+        "micro_recall": 0.25209345168313513,
+        "micro_f1": 0.38019764468159
+      },
+      "outer_metrics": {
+        "true_positives": 3448,
+        "false_positives": 1085,
+        "false_negatives": 8137,
+        "micro_precision": 0.7606441650121333,
+        "micro_recall": 0.29762624082865774,
+        "micro_f1": 0.4278446457376846
+      }
+    },
+    {
+      "outer_fold": 2,
+      "training_issues": 1643,
+      "evaluation_issues": 813,
+      "common_cutoff": 0.7,
+      "other_cutoff": 0.5,
+      "inner_metrics": {
+        "true_positives": 5556,
+        "false_positives": 1534,
+        "false_negatives": 18216,
+        "micro_precision": 0.783638928067701,
+        "micro_recall": 0.2337203432609793,
+        "micro_f1": 0.36005443587583436
+      },
+      "outer_metrics": {
+        "true_positives": 3078,
+        "false_positives": 874,
+        "false_negatives": 8619,
+        "micro_precision": 0.7788461538461539,
+        "micro_recall": 0.2631443959989741,
+        "micro_f1": 0.3933797686753147
+      }
+    },
+    {
+      "outer_fold": 3,
+      "training_issues": 1637,
+      "evaluation_issues": 819,
+      "common_cutoff": 0.65,
+      "other_cutoff": 0.55,
+      "inner_metrics": {
+        "true_positives": 5197,
+        "false_positives": 1382,
+        "false_negatives": 18085,
+        "micro_precision": 0.7899376804985561,
+        "micro_recall": 0.2232196546688429,
+        "micro_f1": 0.3480794347141757
+      },
+      "outer_metrics": {
+        "true_positives": 3073,
+        "false_positives": 703,
+        "false_negatives": 9114,
+        "micro_precision": 0.8138241525423728,
+        "micro_recall": 0.2521539345203906,
+        "micro_f1": 0.385015347992232
+      }
+    }
+  ]
+}
