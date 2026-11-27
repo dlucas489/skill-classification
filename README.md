@@ -70,10 +70,21 @@ python -m experiments.text_classifier data/v2/skillscope_data_v2.db data/v2/issu
 |---|---:|---:|---:|
 | Baseline forest | 0.765529 | 0.189990 | 0.304427 |
 | Logistic regression, fixed cutoff 0.50 | 0.440817 | 0.567257 | 0.496107 |
+| Logistic regression, cutoffs 0.50 (common) / 0.85 (other) | 0.767340 | 0.210183 | 0.329981 |
 
-The text classifier flagged 11,853 issue–skill pairs, of which 5,225 were correct. Recall and F1 improved, while precision fell below the project target. [Validation metrics](data/v2/text_validation.json)
+At the fixed cutoff of 0.50, the text classifier flagged 11,853 issue–skill pairs, of which 5,225 were correct. Recall and F1 improved over the forest, while precision fell below the project target. [Fixed-cutoff validation metrics](data/v2/text_validation.json)
 
-The scores CSV has one row per validation issue, keyed by `Repo Name` and `PR #`. Each of the 217 skill columns holds a score before thresholding. The 80 skills absent from training receive a score of zero. A score of 0.50 or higher counts as a positive prediction. [Validation scores](data/v2/text_validation_scores.csv)
+The scores CSV has one row per validation issue, keyed by `Repo Name` and `PR #`. Each of the 217 skill columns holds a score before thresholding. The 80 skills absent from training receive a score of zero. A score at or above its assigned cutoff counts as a positive prediction. [Validation scores](data/v2/text_validation_scores.csv)
+
+### Reproduce the two-cutoff search
+
+Run the search on the saved scores from the repository root. The command prints the winning cutoffs, counts, and validation metrics.
+
+```sh
+python -m experiments.tune_cutoffs data/v2/skillscope_data_v2.db data/v2
+```
+
+Five skills occur in at least half of the 1,842 real training issues. They share one cutoff, and the other 212 skills share a second. Each cutoff ranges from 0.05 through 0.95 in steps of 0.05. Of the 361 pairs, three matched or exceeded both the forest's unrounded micro-precision and micro-recall. The pair with the highest qualifying validation micro-F1 used 0.50 for the five common skills and 0.85 for the others. It correctly flagged 1,936 assignments, with 587 false positives and 7,275 misses. All three metrics in the table use the same validation issues that selected the cutoffs. [Two-cutoff search result](data/v2/two_cutoff_validation.json)
 
 ## From the demo to the final comparison
 

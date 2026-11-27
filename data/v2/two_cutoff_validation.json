@@ -1,0 +1,30 @@
+{
+  "partition": "validation",
+  "split_sha256": "eae22117d5056c3ee93292de6bf0a853a31eb096f72bd5db87036f5036a1b721",
+  "scores_sha256": "28d4c56b825f44a1343092178936d87e0684ec068ed143e5fcc3bd1ee23b968a",
+  "real_training_issues": 1842,
+  "validation_issues": 614,
+  "scored_skills": 217,
+  "common_min_training_frequency": 0.5,
+  "common_skills": [
+    "Data Structure",
+    "Software Development and IT Operations",
+    "Error Handling",
+    "Language",
+    "Language-Standard Libraries"
+  ],
+  "min_micro_precision": 0.7655293088363955,
+  "min_micro_recall": 0.18999022907393334,
+  "pairs_searched": 361,
+  "qualifying_pairs": 3,
+  "best": {
+    "common_cutoff": 0.5,
+    "other_cutoff": 0.85,
+    "true_positives": 1936,
+    "false_positives": 587,
+    "false_negatives": 7275,
+    "micro_precision": 0.7673404676971859,
+    "micro_recall": 0.21018347627836284,
+    "micro_f1": 0.32998125106528037
+  }
+}
