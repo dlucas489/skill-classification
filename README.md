@@ -150,6 +150,24 @@ For each outer fold, the search maximizes inner micro-F1 among cutoff pairs with
 python -m experiments.compare_class_weights data/v2/skillscope_data_v2.db data/v2 --precision-margin-pp 1
 ```
 
+### Follow-up on the original 614 test issues
+
+Unweighted LR was fitted on the original 1,842 training issues. On the 614 validation issues, the one-point rule required at least 77.55% micro-precision and 19.00% micro-recall (compared at full precision). Of 361 cutoff pairs, 34 qualified. The highest qualifying validation micro-F1 was 43.34%, with 77.63% precision and 30.06% recall. Before test scoring, commit `a525069` froze the cutoffs at 0.60 for the five common skills and 0.50 for the other 212. [Validation selection](data/v2/margin_validation.json)
+
+| Model on the same 614 test issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Corrected forest | 0.820324 | 0.186850 | 0.304372 |
+| Unweighted LR, frozen cutoffs 0.60 / 0.50 | 0.760888 | 0.306720 | 0.437201 |
+
+The frozen LR gained 13.28 percentage points of micro-F1 and 11.99 points of micro-recall over the forest. Precision fell by 5.94 points. LR found 2,743 of the 8,943 true assignments with 862 false positives. The forest found 1,671 with 366 false positives. The earlier balanced LR test comparison was known during development of this follow-up, so these results measure performance on a previously examined test set. [Follow-up test metrics and counts](data/v2/margin_test.json)
+
+The validation command reproduces the committed selection. The test command uses that saved selection, refits the same unweighted LR on training issues only, and compares its predictions with the recorded forest metrics for the same split.
+
+```sh
+python -m experiments.evaluate_margin validation data/v2/skillscope_data_v2.db data/v2
+python -m experiments.evaluate_margin test data/v2/skillscope_data_v2.db data/v2
+```
+
 ## From the demo to the final comparison
 
 1. Use the fixed issue assignments in `data/v2/issue_splits.csv` for every model in the comparison.
