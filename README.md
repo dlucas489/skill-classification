@@ -86,6 +86,23 @@ python -m experiments.tune_cutoffs data/v2/skillscope_data_v2.db data/v2
 
 Five skills occur in at least half of the 1,842 real training issues. They share one cutoff, and the other 212 skills share a second. Each cutoff ranges from 0.05 through 0.95 in steps of 0.05. Of the 361 pairs, three matched or exceeded both the forest's unrounded micro-precision and micro-recall. The pair with the highest qualifying validation micro-F1 used 0.50 for the five common skills and 0.85 for the others. It correctly flagged 1,936 assignments, with 587 false positives and 7,275 misses. All three metrics in the table use the same validation issues that selected the cutoffs. [Two-cutoff search result](data/v2/two_cutoff_validation.json)
 
+## Held-out test results
+
+The text classifier improved micro-F1 by 3.32 percentage points and micro-recall by 2.90 points on the 614 held-out issues. Micro-precision fell by 4.55 points, so the classifier missed the project's precision target.
+
+| Model on the 614 test issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Baseline forest | 0.820324 | 0.186850 | 0.304372 |
+| Logistic regression, frozen cutoffs 0.50 (common) / 0.85 (other) | 0.774789 | 0.215811 | 0.337590 |
+
+The forest found 1,671 of the 8,943 true issue–skill assignments and made 366 false positives. The text classifier found 1,930 and made 561 false positives. Both models were scored on all 217 skills. [Test metrics and counts](data/v2/test_results.json)
+
+To reproduce the comparison, use the fitted forest from the baseline training step. The command refits logistic regression on the original 1,842 real training issues and applies the cutoffs selected on validation. It uses 0.50 for the five skills present in at least half of training issues and 0.85 for the rest.
+
+```sh
+python -m experiments.evaluate_test data/v2/skillscope_data_v2.db data/v2 data/v2/baseline_forest.joblib
+```
+
 ## From the demo to the final comparison
 
 1. Use the fixed issue assignments in `data/v2/issue_splits.csv` for every model in the comparison.

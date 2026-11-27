@@ -26,31 +26,34 @@ def prepare_partition(database, splits, partition):
     return issues[ID_COLUMNS], prepared, skills
 
 
-def fit_and_validate(database, split_csv):
-    split_bytes = split_csv.read_bytes()
-    splits = pd.read_csv(BytesIO(split_bytes))
-    _, training, skills = prepare_partition(database, splits, "train")
+def fit_and_score_text(training, held_out, skills):
     features, vectorizer = organizer.extract_text_features(training[organizer.TEXT_COLUMNS])
     targets = training[skills]
     targets = targets.loc[:, targets.any()]
     classifier = OneVsRestClassifier(LogisticRegression(class_weight="balanced", max_iter=1000))
     classifier.fit(csr_matrix(features), targets)
 
+    text = held_out["issue text"] + " " + held_out["issue description"]
+    probabilities = classifier.predict_proba(vectorizer.transform(text))
+    scores = pd.DataFrame(probabilities, index=held_out.index, columns=targets.columns)
+    return scores.reindex(columns=skills, fill_value=0.0), targets.shape[1]
+
+
+def fit_and_validate(database, split_csv):
+    split_bytes = split_csv.read_bytes()
+    splits = pd.read_csv(BytesIO(split_bytes))
+    _, training, skills = prepare_partition(database, splits, "train")
     issue_ids, validation, validation_skills = prepare_partition(database, splits, "validation")
     if validation_skills != skills:
         raise ValueError("Training and validation skill columns differ.")
-    text = validation["issue text"] + " " + validation["issue description"]
-    probabilities = classifier.predict_proba(vectorizer.transform(text))
-    scores = pd.DataFrame(probabilities, index=issue_ids.index, columns=targets.columns)
-    scores = scores.reindex(columns=skills, fill_value=0.0)
-
+    scores, n_trained_skills = fit_and_score_text(training, validation, skills)
     cutoff = 0.50
     metrics = {
         "partition": "validation",
         "split_sha256": sha256(split_bytes).hexdigest(),
         "real_training_issues": len(training),
         "validation_issues": len(validation),
-        "represented_training_skills": targets.shape[1],
+        "represented_training_skills": n_trained_skills,
         "scored_skills": len(skills),
         "threshold": cutoff,
         **score_predictions(validation[skills], scores.ge(cutoff), skills),
