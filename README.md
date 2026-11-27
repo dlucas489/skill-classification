@@ -6,6 +6,8 @@ The goal is to improve micro-F1 over a split-first SkillScope random forest whil
 
 ## Calibrated forest and logistic regression ensemble
 
+The ensemble keeps every skill the corrected forest predicted on the original 614 test issues. Its micro-precision was **83.00%**, micro-recall **35.60%**, and micro-F1 **49.83%**. The corrected forest scored 82.03%, 18.69%, and 30.44%, respectively. The original test set had already been examined in earlier experiments.
+
 The ensemble keeps every skill predicted by the corrected forest. It adds a skill when a partially weighted text classifier supplies enough evidence. Keeping every forest prediction preserves recall. Matching forest precision requires the additional predictions themselves to be at least as precise as the forest.
 
 ### Model and selection
@@ -36,6 +38,21 @@ There is a trade-off even among candidates that preserved forest precision in al
 ### Original validation and frozen rule
 
 The selected rule uses the square root of the balanced class-weight ratio, repository-aware calibration with both text neighborhoods, and the association adjustment. On the original 614 validation issues, cutoffs of 0.77 for common skills and 0.83 for other skills maximized F1 while meeting the 85% target on additions. The ensemble added 1,492 correct assignments among 1,754 additions, reaching 80.25% precision, 35.20% recall, and 48.93% F1 overall. [Frozen selection and input fingerprints](data/v2/ensemble_validation.json)
+
+### Follow-up test results
+
+Commit `05199a1` froze the training and calibration procedure, the 85% target for additions during tuning, and the validation cutoffs. One ensemble configuration was scored on the 614 original test issues after that freeze. Metrics pool all 217 skill decisions per issue.
+
+| Model on original test issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Corrected forest | 82.03% | 18.69% | 30.44% |
+| Earlier unweighted LR, 0.60 / 0.50 | 76.09% | 30.67% | 43.72% |
+| Frozen calibrated ensemble | **83.00%** | **35.60%** | **49.83%** |
+| Ensemble gain over forest (percentage points) | **+0.97** | **+16.92** | **+19.39** |
+
+The forest correctly identified 1,671 of 8,943 true issue–skill assignments and made 366 false positives. The ensemble retained all 2,037 forest flags and added 1,799 more, of which 1,513 were correct (84.10%). The additional flags were more precise than the forest’s 82.03% on this set. The ensemble therefore found 3,184 true assignments, with 652 false positives and 5,759 misses. [Frozen test metrics](data/v2/ensemble_test.json) · [All 614 prediction vectors](data/v2/ensemble_test_predictions.csv)
+
+To describe sampling uncertainty within this cohort, we resampled groups of identical cleaned title and description pairs 2,500 times with replacement (seed 42), keeping both models’ predictions paired. The 95% percentile intervals for the ensemble-minus-forest differences were −0.63 to +2.50 points in precision, +15.53 to +18.40 in recall, and +18.01 to +20.77 in F1. The observed result meets the project’s three-metric goal on these issues. The precision interval includes zero. Earlier model comparisons used this same test set, so a fresh cohort would be needed for independent confirmation. Comparisons here use the corrected forest trained on this split.
 
 ### Reproduction
 
