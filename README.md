@@ -103,6 +103,31 @@ To reproduce the comparison, use the fitted forest from the baseline training st
 python -m experiments.evaluate_test data/v2/skillscope_data_v2.db data/v2 data/v2/baseline_forest.joblib
 ```
 
+## Grouped nested cross-validation on development issues
+
+| Model on 2,456 outer-fold issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Baseline forest | 0.790733 | 0.207843 | 0.329166 |
+| Logistic regression, two group cutoffs | 0.767704 | 0.197440 | 0.314099 |
+| Logistic regression, per-skill cutoffs with group fallback | 0.747754 | 0.258169 | 0.383821 |
+
+Metrics pool all outer-fold predictions across 217 skills. Per-skill cutoffs improved recall and F1 over the forest in every outer fold, while precision fell in every fold. They found 1,785 more true assignments and produced 1,138 more false positives overall. The two-cutoff search met both forest targets on inner predictions in fold 1 and used the minimum-shortfall rule in folds 2 and 3. The per-skill search met both targets on inner predictions in all three folds. [Pooled and fold-level results](data/v2/nested_cv.json)
+
+This follow-up uses all 2,456 train and validation issues. The 614 issues from the original test comparison are excluded. Three outer folds reserve each development issue for evaluation once. We group identical cleaned title-plus-description text across repositories, stratify the text groups by repository with seed 42, and keep every group in one fold. The saved assignments identify each issue by repository and PR number. [Fold assignments](data/v2/nested_folds.csv)
+
+For each outer fold, the other two folds take turns serving as the inner training and validation sets. TF-IDF, MLSMOTE, and the 100-tree forest are fitted within each training partition. The class-balanced logistic regressions use only its real issues. Each model fitted on a single fold supplies inner predictions for the other two folds in their respective evaluations. After inner selection, models fitted on both training folds supply predictions for the held-out outer fold.
+
+The two-cutoff search uses the original 0.05–0.95 grid in steps of 0.05. Skills present in at least half of the applicable training partition share the common cutoff. The search maximizes pooled inner micro-F1 among pairs matching or exceeding the inner forest's precision and recall. If none qualify, it minimizes the larger precision or recall shortfall in percentage points, then maximizes F1. Exact ties retain the first pair in ascending grid order.
+
+The per-skill search starts from that pair. A skill needs at least 25 positive and 25 negative examples among the pooled inner validation predictions to receive an individual cutoff. Other skills keep their group cutoff. In alphabetical skill order, the search tries the same grid for one skill at a time, using the same pooled objective. It keeps the current cutoff on ties and stops after a pass without improvement or three passes.
+
+Run both commands from the repository root with the extracted v2 database and the pinned Python environment. The first builds a local cache of fold predictions. The second reproduces the fold assignments, selected cutoffs, and pooled outer-fold metrics.
+
+```sh
+python -m experiments.nested_predictions data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2/nested_predictions.npz --jobs 6
+python -m experiments.nested_cv data/v2/nested_predictions.npz data/v2
+```
+
 ## From the demo to the final comparison
 
 1. Use the fixed issue assignments in `data/v2/issue_splits.csv` for every model in the comparison.
