@@ -58,6 +58,23 @@ The fitted forest stays in the local worktree. The scorer verifies the split dig
 
 Micro-averaging pools issue–skill decisions before calculating the metrics. The forest flagged 2,286 assignments and got 1,750 right. The validation issues contained 9,211 actual assignments, so the forest missed 7,461. [Full validation results](data/v2/baseline_validation.json)
 
+## Train and validate the text classifier
+
+From the repository root, train one class-balanced logistic regression per represented skill on the 1,842 real training issues. The command uses the same split, text cleaning, and 1,000-feature training-only TF-IDF as the forest. It requires only the v2 database and split CSV.
+
+```sh
+python -m experiments.text_classifier data/v2/skillscope_data_v2.db data/v2/issue_splits.csv data/v2
+```
+
+| Model on the 614 validation issues | Micro-precision | Micro-recall | Micro-F1 |
+|---|---:|---:|---:|
+| Baseline forest | 0.765529 | 0.189990 | 0.304427 |
+| Logistic regression, fixed cutoff 0.50 | 0.440817 | 0.567257 | 0.496107 |
+
+The text classifier flagged 11,853 issue–skill pairs, of which 5,225 were correct. Recall and F1 improved, while precision fell below the project target. [Validation metrics](data/v2/text_validation.json)
+
+The scores CSV has one row per validation issue, keyed by `Repo Name` and `PR #`. Each of the 217 skill columns holds a score before thresholding. The 80 skills absent from training receive a score of zero. A score of 0.50 or higher counts as a positive prediction. [Validation scores](data/v2/text_validation_scores.csv)
+
 ## From the demo to the final comparison
 
 1. Use the fixed issue assignments in `data/v2/issue_splits.csv` for every model in the comparison.
