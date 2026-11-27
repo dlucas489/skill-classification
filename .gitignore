@@ -7,3 +7,4 @@ skillscope_data*.zip
 /data/v2/baseline_training.joblib
 /data/v2/baseline_forest.joblib
 /data/v2/nested_predictions.npz
+/data/v2/ensemble_development.npz

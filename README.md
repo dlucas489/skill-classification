@@ -1,8 +1,54 @@
 # CS440 final project · Predicting skills from software issues
 
-The goal is to improve micro-F1 over a split-first SkillScope random forest while matching or improving its micro-precision and micro-recall. Each issue can require multiple skills. The model gets the issue title and description. A positive count in a skill column supplies a training label.
+The goal is to improve micro-F1 over a split-first SkillScope random forest while matching or improving its micro-precision and micro-recall. Each issue can require multiple skills. The text classifiers use the issue title and description. The final ensemble also uses the repository name to estimate skill frequencies from its training issues. A positive count in a skill column supplies a training label.
 
 [Class project repository](https://github.com/dlucas489/skill-classification) · [Organizer baseline](https://github.com/nlbse2027/skill-classification) · [Competition dataset](https://huggingface.co/datasets/NLBSE/SkillCompetition)
+
+## Calibrated forest and logistic regression ensemble
+
+The ensemble keeps every skill predicted by the corrected forest. It adds a skill when a partially weighted text classifier supplies enough evidence. Keeping every forest prediction preserves recall. Matching forest precision requires the additional predictions themselves to be at least as precise as the forest.
+
+### Model and selection
+
+- Logistic regression uses word unigrams and bigrams from the cleaned title and body plus character 3–5-grams from the title. For a skill with negative-to-positive training count ratio `r`, the positive-to-negative loss weight ratio is `r ** power`. We tested powers 0, 0.25, 0.5, 0.75, and 1, normalizing the mean weight to one per skill. Only real issues train this classifier.
+- Each training partition supplies its own TF-IDF vocabularies, class weights and calibration data. Three grouped subfolds generate out-of-fold LR scores for calibration. We tested raw scores, per-skill sigmoid calibration, and calibration with progressively more context: skill frequency among nearby training texts, a smoothed training frequency for the issue’s repository, and a text-neighbor frequency within that repository. The neighborhood contains up to 15 real training texts. An unseen repository uses the global rate and global neighbors. A skill with fewer than 10 positive or 10 negative calibration examples uses an adjustment for its training class weights. A skill absent from training always receives a negative LR decision.
+- We also tested adjusting the calibrated odds when a skill frequently co-occurs in training with a skill the forest already flagged. The adjustment uses the strongest supported association, shrinks it toward the global frequency, and caps the odds multiplier at three. The resulting score is used for the decision. The adjusted score is not a calibrated probability.
+- Three outer development folds score 2,456 issues. Inside each outer training partition, the other two blocks exchange training and threshold-tuning roles. Every model, including its calibrators, excludes the issues it predicts. For each candidate we pool the two inner prediction sets, then maximize ensemble micro-F1 subject to the required precision of the **additional** predictions. Common skills (training frequency at least 50%) and other skills get separate cutoffs. Each cutoff ranges from 0.10 to 0.99 in steps of 0.01, with 1.01 disabling additions from that group. The rule requires at least 20 tuning additions or falls back to the forest alone.
+- The search compared 300 configurations across weights, calibration methods, use of associations, and six precision targets from 80% to 95%. For the final conservative rule, eligibility required partial weights, calibration, and a tuning target of at least 85% on additions. Among eligible configurations, we preferred maintaining forest precision in every outer fold, then maximized pooled micro-F1. The outer results informed this model choice and are development evidence.
+
+### Development results
+
+All cells are micro percentages on the same pooled outer predictions. The ensemble variants below each use the 85% tuning target. Each row tunes its cutoffs on inner predictions.
+
+| Model | Precision | Recall | F1 |
+|---|---:|---:|---:|
+| Corrected forest | 79.07 | 20.78 | 32.92 |
+| Forest + half-weight LR, raw scores | 79.78 | 26.12 | 39.36 |
+| Forest + half-weight LR, sigmoid only | 79.82 | 23.03 | 35.75 |
+| Forest + half-weight LR, sigmoid and global neighbors | 80.09 | 24.05 | 36.99 |
+| Forest + half-weight LR, both neighborhoods and repository frequency | 81.33 | 32.91 | 46.86 |
+| Same model with the association adjustment (selected) | 81.11 | 33.24 | 47.16 |
+
+The selected model added 4,418 correct assignments among 5,213 additions (84.75%). With the same calibration and association adjustment, unweighted LR gave 81.10% / 33.28% / 47.19% and fully balanced LR gave 81.07% / 33.26% / 47.17%. Repository and neighborhood context mattered more than the choice of weight in this comparison.
+
+There is a trade-off even among candidates that preserved forest precision in all three outer folds. The highest pooled precision among calibrated, partially weighted candidates was 81.67% (29.53% recall, 43.37% F1). The highest recall and F1 were 36.46% and 50.18% (80.46% precision), using a less conservative 82.5% target. These are development alternatives. [All candidates and fold results](data/v2/ensemble_cv.json)
+
+### Original validation and frozen rule
+
+The selected rule uses the square root of the balanced class-weight ratio, repository-aware calibration with both text neighborhoods, and the association adjustment. On the original 614 validation issues, cutoffs of 0.77 for common skills and 0.83 for other skills maximized F1 while meeting the 85% target on additions. The ensemble added 1,492 correct assignments among 1,754 additions, reaching 80.25% precision, 35.20% recall, and 48.93% F1 overall. [Frozen selection and input fingerprints](data/v2/ensemble_validation.json)
+
+### Reproduction
+
+Use the pinned v2 database and Python environment described below. Prepare and fit the original forest using the baseline instructions. Generate the grouped forest cache with `experiments.nested_predictions` as described under grouped nested cross-validation. Then run from the repository root:
+
+```sh
+python -m experiments.ensemble_development data/v2/skillscope_data_v2.db data/v2 data/v2/nested_predictions.npz data/v2/ensemble_development.npz --jobs 4
+python -m experiments.ensemble_policy data/v2/ensemble_development.npz data/v2/ensemble_cv.json
+python -m experiments.ensemble_evaluate validation data/v2/skillscope_data_v2.db data/v2 data/v2/baseline_forest.joblib data/v2/ensemble_validation.json
+python -m experiments.ensemble_evaluate test data/v2/skillscope_data_v2.db data/v2 data/v2/baseline_forest.joblib data/v2/ensemble_test.json --predictions data/v2/ensemble_test_predictions.csv
+```
+
+Test scoring checks the frozen configuration and fingerprints of the input data, fold assignments, forest artifact, and development selection. The predictions CSV contains the repository, PR number, and 217 binary decisions in dataset order.
 
 ## Run the first experiment
 
