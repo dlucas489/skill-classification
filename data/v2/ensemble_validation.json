@@ -1,0 +1,44 @@
+{
+  "partition": "validation",
+  "issues": 614,
+  "skills": 217,
+  "training_issues": 1842,
+  "rule": {
+    "power": 0.5,
+    "calibration": "repository_local",
+    "target": 0.85,
+    "anchored": true
+  },
+  "cutoffs": [
+    0.77,
+    0.83
+  ],
+  "fingerprints": {
+    "database_sha256": "5deab43cffbe592c63b4e1c13d4d071683d873e88a13e86e8c4dd325791309a9",
+    "split_sha256": "eae22117d5056c3ee93292de6bf0a853a31eb096f72bd5db87036f5036a1b721",
+    "folds_sha256": "0ac247d3d9ac7376bfcf0723e4edfc57224c251e08914223ed79b3492c7bca61",
+    "development_sha256": "4ec40ee42a4e4c3f41968c1602b98186bf168ee5f7b1df1b277f3191fc30f1ab",
+    "forest_sha256": "fee734ac5d36fb5df079265f97212cb229fa9190b9ea9e70d220d0a4fa9b6219"
+  },
+  "forest": {
+    "true_positives": 1750,
+    "false_positives": 536,
+    "false_negatives": 7461,
+    "micro_precision": 0.7655293088363955,
+    "micro_recall": 0.18999022907393334,
+    "micro_f1": 0.30442724188918846
+  },
+  "ensemble": {
+    "true_positives": 3242,
+    "false_positives": 798,
+    "false_negatives": 5969,
+    "micro_precision": 0.8024752475247525,
+    "micro_recall": 0.3519704700901097,
+    "micro_f1": 0.48932156063693305
+  },
+  "additions": {
+    "predictions": 1754,
+    "correct": 1492,
+    "precision": 0.8506271379703535
+  }
+}
